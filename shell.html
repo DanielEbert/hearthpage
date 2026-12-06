@@ -1,0 +1,105 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice agent</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 14px system-ui, sans-serif; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+  #dock { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; max-width: 320px;
+          padding: 10px; border-radius: 14px; background: rgba(20, 20, 24, .85); color: #eee; box-shadow: 0 4px 20px #0006; }
+  #dock.collapsed { padding: 0; background: none; box-shadow: none; }
+  #dock.collapsed .more { display: none; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  button { border: 0; border-radius: 8px; padding: 6px 10px; background: #444; color: #eee; cursor: pointer; }
+  #mic { width: 44px; height: 44px; border-radius: 50%; font-size: 20px; background: #555; }
+  #mic.live { background: #c0392b; box-shadow: 0 0 0 4px #c0392b55; }
+  #mic.speaking { background: #e74c3c; box-shadow: 0 0 0 8px #e74c3c66; }
+  #last { opacity: .9; } #error { color: #ff8a80; white-space: pre-wrap; max-height: 120px; overflow: auto; font: 12px monospace; }
+  .busy { color: #f1c40f; }
+</style>
+</head>
+<body>
+<iframe id="canvas" src="canvas/index.html"></iframe>
+<div id="dock">
+  <div class="row">
+    <button id="mic" title="Conversation mode">🎤</button>
+    <span class="more" id="status">idle</span>
+    <span class="more" id="queue"></span>
+    <span style="flex:1" class="more"></span>
+    <button class="more" id="stop">Stop</button>
+    <button class="more" id="reset" title="Restore the starter canvas">Reset</button>
+    <button id="fold" title="Collapse">–</button>
+  </div>
+  <div class="more" id="last"></div>
+  <div class="more" id="error"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/ort.wasm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/bundle.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const VAD_SILENCE_MS = 1000, MERGE_MS = 1500, AUTO_CLOSE_MS = 60000;
+
+// --- WebSocket: transcripts, status, reloads ---
+let ws;
+function connect() {
+  ws = new WebSocket(location.href.replace(/^http/, "ws").replace(/\/[^/]*$/, "/ws"));
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if ("queue" in m) $("queue").textContent = m.queue ? `${m.queue} queued` : "";
+    if (m.type === "reload") { $("canvas").src = "canvas/index.html?v=" + Date.now(); $("error").textContent = ""; }
+    if (m.type === "transcript") $("last").textContent = (m.state === "queued" ? "⏳ " : "") + m.text;
+    if (m.type === "agent_status") { $("status").textContent = m.status; $("status").className = "more " + m.status; }
+    if (m.type === "build_error" || m.type === "error") $("error").textContent = m.text;
+  };
+  ws.onclose = () => setTimeout(connect, 1000);
+}
+connect();
+const send = msg => ws.readyState === 1 && ws.send(JSON.stringify(msg));
+
+// --- Conversation mode: VAD utterances, merged when < MERGE_MS apart ---
+let listener = null, live = false, pending = [], mergeTimer, closeTimer;
+
+function upload() {
+  const len = pending.reduce((n, a) => n + a.length, 0), all = new Float32Array(len);
+  pending.reduce((off, a) => (all.set(a, off), off + a.length), 0);
+  pending = [];
+  fetch("clip", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: vad.utils.encodeWAV(all) });
+}
+
+function armAutoClose() { clearTimeout(closeTimer); closeTimer = setTimeout(() => setMode(false), AUTO_CLOSE_MS); }
+
+async function setMode(on) {
+  live = on;
+  $("mic").className = on ? "live" : "";
+  if (on) {
+    listener ??= await vad.MicVAD.new({
+      model: "v5", redemptionMs: VAD_SILENCE_MS,
+      baseAssetPath: "https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/",
+      onnxWASMBasePath: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/",
+      onSpeechStart: () => { clearTimeout(mergeTimer); armAutoClose(); $("mic").className = "speaking"; },
+      onVADMisfire: () => { $("mic").className = live ? "live" : ""; if (pending.length) mergeTimer = setTimeout(upload, MERGE_MS); },
+      onSpeechEnd: audio => {
+        $("mic").className = live ? "live" : "";
+        pending.push(audio);
+        mergeTimer = setTimeout(upload, MERGE_MS);
+      },
+    });
+    await listener.start();
+    armAutoClose();
+  } else {
+    clearTimeout(closeTimer);
+    await listener?.pause();
+    if (pending.length) { clearTimeout(mergeTimer); upload(); }
+  }
+  send({ type: "mode", mode: on ? "open" : "closed" });
+}
+
+$("mic").onclick = () => setMode(!live).catch(e => { $("error").textContent = "mic: " + e; setMode(false); });
+$("stop").onclick = () => send({ type: "stop" });
+$("reset").onclick = () => confirm("Restore the starter canvas?") && send({ type: "reset" });
+$("fold").onclick = () => { $("dock").classList.toggle("collapsed"); $("fold").textContent = $("dock").classList.contains("collapsed") ? "+" : "–"; };
+</script>
+</body>
+</html>
