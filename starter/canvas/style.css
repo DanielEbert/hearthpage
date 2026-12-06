@@ -1,0 +1,2 @@
+html, body { margin: 0; height: 100%; }
+body { display: grid; place-items: center; background: #111; color: #eee; font: 4vw system-ui, sans-serif; }

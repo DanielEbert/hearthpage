@@ -128,6 +128,8 @@ async def transcribe(wav: bytes) -> str:
 # --- canvas: git safety net, esbuild, watcher ---
 
 def init_canvas():
+    if not AGENT.exists():
+        shutil.copytree(ROOT / "starter", AGENT)
     if not (AGENT / ".git").exists():
         git("init", "-q")
         (AGENT / ".gitignore").write_text("canvas/app.js\n")
@@ -213,7 +215,7 @@ async def ws(socket: WebSocket):
         clients.discard(socket)
 
 
-app.mount("/canvas", StaticFiles(directory=CANVAS, html=True), name="canvas")
+app.mount("/canvas", StaticFiles(directory=CANVAS, html=True, check_dir=False), name="canvas")
 
 if __name__ == "__main__":
     import uvicorn
