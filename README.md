@@ -4,7 +4,7 @@ Talk to an [opencode](https://opencode.ai) agent from your browser; it answers b
 
 ## Setup
 
-Needs Python 3, [opencode](https://opencode.ai) V2 and [esbuild](https://esbuild.github.io) on your PATH.
+Needs Python 3.12+, [opencode](https://opencode.ai) V2 and [esbuild](https://esbuild.github.io) on your PATH.
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt

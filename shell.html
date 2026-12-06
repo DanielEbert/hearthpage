@@ -24,7 +24,7 @@
 <iframe id="canvas" src="canvas/index.html"></iframe>
 <div id="dock">
   <div class="row">
-    <button id="mic" title="Conversation mode">🎤</button>
+    <button id="mic" title="Conversation mode (or hold Space to talk)">🎤</button>
     <span class="more" id="status">idle</span>
     <span class="more" id="queue"></span>
     <span style="flex:1" class="more"></span>
@@ -61,12 +61,13 @@ const send = msg => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 // --- Conversation mode: VAD utterances, merged when < MERGE_MS apart ---
 let listener = null, live = false, pending = [], mergeTimer, closeTimer;
 
-function upload() {
-  const len = pending.reduce((n, a) => n + a.length, 0), all = new Float32Array(len);
-  pending.reduce((off, a) => (all.set(a, off), off + a.length), 0);
-  pending = [];
-  fetch("clip", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: vad.utils.encodeWAV(all) });
+function upload(chunks, rate = 16000) {
+  const all = new Float32Array(chunks.reduce((n, a) => n + a.length, 0));
+  chunks.reduce((off, a) => (all.set(a, off), off + a.length), 0);
+  fetch("clip", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: vad.utils.encodeWAV(all, 3, rate) });
 }
+
+function flush() { clearTimeout(mergeTimer); const chunks = pending; pending = []; upload(chunks); }
 
 function armAutoClose() { clearTimeout(closeTimer); closeTimer = setTimeout(() => setMode(false), AUTO_CLOSE_MS); }
 
@@ -79,11 +80,11 @@ async function setMode(on) {
       baseAssetPath: "https://cdn.jsdelivr.net/npm/@ricky0123/vad-web@0.0.31/dist/",
       onnxWASMBasePath: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/",
       onSpeechStart: () => { clearTimeout(mergeTimer); armAutoClose(); $("mic").className = "speaking"; },
-      onVADMisfire: () => { $("mic").className = live ? "live" : ""; if (pending.length) mergeTimer = setTimeout(upload, MERGE_MS); },
+      onVADMisfire: () => { $("mic").className = live ? "live" : ""; if (pending.length) mergeTimer = setTimeout(flush, MERGE_MS); },
       onSpeechEnd: audio => {
         $("mic").className = live ? "live" : "";
         pending.push(audio);
-        mergeTimer = setTimeout(upload, MERGE_MS);
+        mergeTimer = setTimeout(flush, MERGE_MS);
       },
     });
     await listener.start();
@@ -91,10 +92,47 @@ async function setMode(on) {
   } else {
     clearTimeout(closeTimer);
     await listener?.pause();
-    if (pending.length) { clearTimeout(mergeTimer); upload(); }
+    if (pending.length) flush();
   }
   send({ type: "mode", mode: on ? "open" : "closed" });
 }
+
+// --- Push-to-talk: hold Space to record, release to send right away (no VAD, no merge wait) ---
+let ptt = null, recording = null;
+
+async function pttInit() {
+  // Mic stays open after the first press so the start of the next utterance isn't clipped.
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const ctx = new AudioContext(), node = ctx.createScriptProcessor(2048, 1, 1);
+  node.onaudioprocess = e => recording?.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  ctx.createMediaStreamSource(stream).connect(node);
+  node.connect(ctx.destination);
+  return ctx;
+}
+
+addEventListener("keydown", e => {
+  if (e.code !== "Space" || e.repeat) return;
+  e.preventDefault();
+  if (recording) return;
+  recording = [];
+  if (live) listener?.pause();
+  $("mic").className = "speaking";
+  (ptt ??= pttInit()).then(ctx => ctx.resume()).catch(err => {
+    ptt = recording = null;
+    $("mic").className = live ? "live" : "";
+    $("error").textContent = "mic: " + err;
+  });
+});
+
+addEventListener("keyup", e => {
+  if (e.code !== "Space" || !recording) return;
+  e.preventDefault();
+  const chunks = recording;
+  recording = null;
+  $("mic").className = live ? "live" : "";
+  if (live) listener?.start();
+  ptt?.then(ctx => chunks.length && upload(chunks, ctx.sampleRate)).catch(() => {});
+});
 
 $("mic").onclick = () => setMode(!live).catch(e => { $("error").textContent = "mic: " + e; setMode(false); });
 $("stop").onclick = () => send({ type: "stop" });
