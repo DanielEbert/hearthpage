@@ -77,8 +77,7 @@ The agent's canvas fills the window. The only fixed parts are the small dock flo
 | Utterance end | The browser VAD ends an utterance after about 1 s of silence. Only speech is uploaded. |
 | Merging | Utterances less than 1.5 s apart are joined before they go to the agent. |
 | Agent busy | New utterances wait in a queue. When the run ends, everything queued goes out as one message, marked as said during the last run. |
-| Stop | The dock's Stop button, or saying only "stop", cancels the run and sends the queue straight away. |
-| Cancel queue | A queued message that is only "never mind" or "cancel that" clears the queue instead of being sent. |
+| Stop | The dock's Stop button cancels the run and sends the queue straight away. |
 | Sessions | One opencode session at a time. A new one starts after 10 minutes without activity. |
 | Several clients | Every open browser tab gets the same dock state and the same reloads. |
 
@@ -165,7 +164,6 @@ The session routes are marked experimental, so keep these four calls in one smal
 | `agent_status` | `busy` or `idle` |
 | `reload` | none |
 | `build_error` | esbuild error text |
-| `queue_cleared` | ids of dropped utterances |
 
 Page → server: audio clips go over HTTP POST; `stop` and `mode` (open / closed) go over the WebSocket.
 
@@ -208,8 +206,7 @@ Done when: you say "show me a big clock" and a clock fills the screen while the 
 
 - [ ] Queue utterances while the agent is busy; show the count on the dock
 - [ ] When the run ends, send the queue as one message with a "said while you were working" note
-- [ ] Stop button and the spoken "stop": interrupt the run, then send the queue
-- [ ] Clear the queue on "never mind" / "cancel that"
+- [ ] Stop button: interrupt the run, then send the queue
 
 Done when: a correction said mid-run is handled after the run, and Stop cancels right away.
 

@@ -5,7 +5,6 @@ import base64
 import itertools
 import json
 import os
-import re
 import shutil
 import subprocess
 import time
@@ -127,17 +126,7 @@ def transcript(uid: int, text: str, state: str) -> dict[str, Any]:
 
 async def handle(text: str) -> None:
     uid = next(ids)
-    words = re.sub(r'[^\w\s]', '', text.lower()).strip()
-    if words == 'stop':
-        await broadcast(transcript(uid, text, 'command'))
-        if busy:
-            await interrupt()
-    elif words in ('never mind', 'nevermind', 'cancel that'):
-        dropped = [i for i, _ in queue]
-        queue.clear()
-        await broadcast(transcript(uid, text, 'command'))
-        await broadcast({'type': 'queue_cleared', 'ids': dropped, 'queue': 0})
-    elif busy:
+    if busy:
         queue.append((uid, text))
         await broadcast({**transcript(uid, text, 'queued'), 'queue': len(queue)})
     else:

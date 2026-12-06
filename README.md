@@ -11,6 +11,12 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cp env.example .env   # add your OpenRouter key
 ```
 
+For development, install the dev requirements and the git hook:
+
+```sh
+.venv/bin/pip install -r requirements-dev.txt && .venv/bin/pre-commit install
+```
+
 ## Run
 
 ```sh
