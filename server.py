@@ -1,4 +1,4 @@
-"""Voice agent backend: serves the shell and canvas, transcribes clips, drives opencode, reloads the canvas."""
+"""Hearthpage backend: serves the shell and canvas, transcribes clips, drives opencode, reloads the canvas."""
 import asyncio, base64, itertools, json, os, re, shutil, subprocess, time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -43,7 +43,7 @@ async def status():
 
 
 def git(*args):
-    return subprocess.run(["git", "-c", "user.name=voice-agent", "-c", "user.email=voice-agent@localhost", "-C", str(AGENT), *args],
+    return subprocess.run(["git", "-c", "user.name=hearthpage", "-c", "user.email=hearthpage@localhost", "-C", str(AGENT), *args],
                           capture_output=True, text=True)
 
 

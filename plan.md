@@ -1,4 +1,4 @@
-# Voice Agent Home Project – Plan
+# Hearthpage – Plan
 
 Dec 6, 2026
 
@@ -102,7 +102,7 @@ Two processes run on the UM890 Pro as systemd services: `server.py` and `opencod
 ### Project layout
 
 ```text
-voice-agent/
+hearthpage/
   server.py          # the whole backend
   shell.html         # mic, VAD, dock, canvas iframe; the agent never touches it
   agent/             # opencode's working directory; the agent can't see above it
